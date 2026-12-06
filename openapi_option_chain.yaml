@@ -1,0 +1,203 @@
+openapi: 3.1.0
+info:
+  title: Nubra REST API v3 - Option Chain
+  version: 3.0.0-poc
+  description: |
+    Option chain snapshot for one underlying and expiry, described with the keys the API
+    actually returns. Field shapes match a real UAT response captured on 2026-12-04 at 13:33 IST.
+
+    Units:
+    - Prices and strikes are integers in paise (`x-unit: paise`). Divide by 100 for INR.
+    - Timestamps are Unix epoch nanoseconds (`x-unit: epoch_ns`).
+    - `iv`, `volume`, `prev_oi` and `ltpchg` may be null.
+servers:
+  - url: https://api.nubra.io
+    description: PROD
+  - url: https://uatapi.nubra.io
+    description: UAT
+security:
+  - sessionToken: []
+paths:
+  /optionchains/{instrument}:
+    get:
+      operationId: getOptionChain
+      summary: Get the option chain for an underlying
+      parameters:
+        - name: instrument
+          in: path
+          required: true
+          description: Underlying symbol (not an option trading symbol), e.g. NIFTY.
+          schema: { type: string, examples: [NIFTY] }
+        - name: exchange
+          in: query
+          required: true
+          description: Always pass explicitly. The backend currently defaults to NSE if omitted.
+          schema: { type: string, enum: [NSE, BSE, MCX] }
+        - name: expiry
+          in: query
+          required: false
+          description: Expiry date as YYYYMMDD. Pick a value from `chain.all_expiries`.
+          schema: { $ref: '#/components/schemas/YYYYMMDD' }
+        - $ref: '#/components/parameters/DeviceId'
+      responses:
+        '200':
+          description: Option chain snapshot.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OptionChainResponse' }
+              examples:
+                nifty-atm-rows:
+                  summary: Trimmed real response (ATM strike only), NIFTY 2026-12-08 expiry
+                  value:
+                    chain:
+                      asset: NIFTY
+                      exchange: NSE
+                      expiry: '20261208'
+                      ce:
+                        - { ref_id: 1873346, symbol: NIFTY26D0825700CE, inst_id: 42750, ts: 1796371382000000000, sp: 2570000, ls: 65, ltp: 16830, ltpchg: -0.7665094, iv: 0.13331862, delta: 0.5525818, gamma: 0.0011088357, theta: -18.79281, vega: 10.771693, oi: 11442015, volume: 277822545, prev_oi: null }
+                      pe:
+                        - { ref_id: 1873347, symbol: NIFTY26D0825700PE, inst_id: 42751, ts: 1796371382000000000, sp: 2570000, ls: 65, ltp: 12315, ltpchg: -27.173271, iv: 0.13347119, delta: -0.4474182, gamma: 0.001069994, theta: -18.79281, vega: 10.771693, oi: 14248390, volume: 291259085, prev_oi: null }
+                      atm: 2570000
+                      cp: 2569150
+                      all_expiries: ['20261208', '20261215', '20261222']
+                      underlying_instrument:
+                        { ref_id: 0, zanskar_id: 0, asset: NIFTY, stock_name: NIFTY, series: '', expiry: 0, exchange: NSE, option_type: '', derivative_type: '', strike_price: 0, asset_type: INDEX, zanskar_name: '', display_name: NIFTY, derivative_types: [OPT, FUT], tick_size: 0, freeze_qty_limit: 0, company_name: null, unique_id: '', lot_size: 0, is_etf: false, ltp: 0, prev_close: 0, change: 0 }
+                    exchange: NSE
+                    message: option chains
+        '401':
+          description: Missing or expired session token.
+
+components:
+  securitySchemes:
+    sessionToken:
+      type: http
+      scheme: bearer
+      description: session_token returned by POST /verifypin (see the Authentication page).
+  parameters:
+    DeviceId:
+      name: x-device-id
+      in: header
+      required: true
+      description: Client-chosen device identifier, the same one used during login (e.g. TS123).
+      schema: { type: string }
+
+  schemas:
+    Paise:
+      type: integer
+      minimum: 0
+      description: Price in integer paise. Divide by 100 for INR.
+      x-unit: paise
+    EpochNs:
+      type: integer
+      exclusiveMinimum: 0
+      description: Unix epoch timestamp in nanoseconds.
+      x-unit: epoch_ns
+    YYYYMMDD:
+      type: string
+      pattern: '^\d{8}$'
+      examples: ['20261208']
+
+    OptionChainResponse:
+      type: object
+      additionalProperties: false
+      required: [chain, exchange, message]
+      properties:
+        chain: { $ref: '#/components/schemas/OptionChain' }
+        exchange: { type: string, examples: [NSE] }
+        message: { type: string, examples: [option chains] }
+
+    OptionChain:
+      type: object
+      additionalProperties: false
+      required: [asset, exchange, expiry, ce, pe, atm, cp, all_expiries, underlying_instrument]
+      properties:
+        asset: { type: string, description: Underlying symbol. }
+        exchange: { type: string, enum: [NSE, BSE, MCX] }
+        expiry: { $ref: '#/components/schemas/YYYYMMDD' }
+        ce:
+          type: array
+          description: Call options, one per strike, sorted by `sp` ascending. Every `delta` is >= 0.
+          items: { $ref: '#/components/schemas/CallOption' }
+        pe:
+          type: array
+          description: Put options, one per strike, sorted by `sp` ascending. Every `delta` is <= 0.
+          items: { $ref: '#/components/schemas/PutOption' }
+        atm:
+          $ref: '#/components/schemas/Paise'
+          description: At-the-money strike chosen by the API (a strike present in `ce` and `pe`).
+        cp:
+          $ref: '#/components/schemas/Paise'
+          description: Current price of the underlying.
+        all_expiries:
+          type: array
+          items: { $ref: '#/components/schemas/YYYYMMDD' }
+          description: Available expiries for this underlying.
+        underlying_instrument: { $ref: '#/components/schemas/UnderlyingInstrument' }
+
+    Option:
+      type: object
+      additionalProperties: false
+      required: [ref_id, symbol, inst_id, ts, sp, ls, ltp, ltpchg, iv, delta, gamma, theta, vega, oi, volume, prev_oi]
+      properties:
+        ref_id: { type: integer, description: Instrument reference id (use for orders and order book). }
+        symbol: { type: string, examples: [NIFTY26D0825700CE] }
+        inst_id: { type: integer }
+        ts:
+          $ref: '#/components/schemas/EpochNs'
+          description: Last update time. Can differ between rows in one response.
+        sp:
+          $ref: '#/components/schemas/Paise'
+          description: Strike price.
+        ls: { type: integer, minimum: 1, description: Lot size (units per lot). }
+        ltp:
+          $ref: '#/components/schemas/Paise'
+          description: Last traded price.
+        ltpchg: { type: [number, 'null'], description: 'Change in last traded price, percent.' }
+        iv: { type: [number, 'null'], description: 'Implied volatility as a decimal (0.1333 = 13.33%).' }
+        delta: { type: number }
+        gamma: { type: number }
+        theta: { type: number }
+        vega: { type: number }
+        oi: { type: integer, minimum: 0, description: Open interest. }
+        volume: { type: [integer, 'null'], minimum: 0, description: Traded volume. }
+        prev_oi: { type: [integer, 'null'], minimum: 0, description: Previous open interest. }
+
+    CallOption:
+      allOf:
+        - $ref: '#/components/schemas/Option'
+        - properties:
+            delta: { type: number, minimum: 0, maximum: 1 }
+    PutOption:
+      allOf:
+        - $ref: '#/components/schemas/Option'
+        - properties:
+            delta: { type: number, minimum: -1, maximum: 0 }
+
+    UnderlyingInstrument:
+      type: object
+      description: Underlying metadata. Numeric fields were all 0 in the captured UAT response.
+      required: [ref_id, asset, exchange, asset_type, display_name, derivative_types]
+      properties:
+        ref_id: { type: integer }
+        zanskar_id: { type: integer }
+        asset: { type: string }
+        stock_name: { type: string }
+        series: { type: string }
+        expiry: { type: integer }
+        exchange: { type: string }
+        option_type: { type: string }
+        derivative_type: { type: string }
+        strike_price: { type: integer }
+        asset_type: { type: string, examples: [INDEX] }
+        zanskar_name: { type: string }
+        display_name: { type: string }
+        derivative_types: { type: array, items: { type: string }, examples: [[OPT, FUT]] }
+        tick_size: { type: integer }
+        freeze_qty_limit: { type: integer }
+        company_name: { type: [string, 'null'] }
+        unique_id: { type: string }
+        lot_size: { type: integer }
+        is_etf: { type: boolean }
+        ltp: { type: integer }
+        prev_close: { type: integer }
+        change: { type: integer }

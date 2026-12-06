@@ -1,0 +1,45 @@
+{
+  "_comment": "Built using only the key names in the Response Attributes table on rest-api-v3/market-data/option-chain.html. Values come from the 13:33 snapshot ATM rows (strike 25700) so the only thing wrong is the naming.",
+  "chain": {
+    "asset": "NIFTY",
+    "expiry": "20261208",
+    "ce": [
+      {
+        "ref_id": 1873346,
+        "timestamp": 1796371382000000000,
+        "strike_price": 2570000,
+        "lot_size": 65,
+        "last_traded_price": 16830,
+        "last_traded_price_change": -0.7665094,
+        "iv": 0.13331862,
+        "delta": 0.5525818,
+        "gamma": 0.0011088357,
+        "theta": -18.79281,
+        "vega": 10.771693,
+        "open_interest": 11442015,
+        "volume": 277822545
+      }
+    ],
+    "pe": [
+      {
+        "ref_id": 1873347,
+        "timestamp": 1796371382000000000,
+        "strike_price": 2570000,
+        "lot_size": 65,
+        "last_traded_price": 12315,
+        "last_traded_price_change": -27.173271,
+        "iv": 0.13347119,
+        "delta": -0.4474182,
+        "gamma": 0.001069994,
+        "theta": -18.79281,
+        "vega": 10.771693,
+        "open_interest": 14248390,
+        "volume": 291259085
+      }
+    ],
+    "at_the_money_strike": 2570000,
+    "current_price": 2569150,
+    "all_expiries": ["20261208", "20261215"]
+  },
+  "message": "option chains"
+}
