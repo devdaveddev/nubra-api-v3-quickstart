@@ -10,6 +10,7 @@ pip install requests "pydantic>=2" pytest
 
 | File | What it is |
 |---|---|
+| `login.py` | Runs the four-step login and saves the session privately for `quickstart.py`. |
 | `quickstart.py` | Fetches the NIFTY option chain for the nearest expiry, finds the ATM strike and prints the straddle price per unit and per lot. |
 | `schema.py` | Pydantic v2 model of the real v3 option chain response (wire keys, paise, epoch nanoseconds, nullable fields, delta-sign rules). |
 | `test_docs_contract.py` | pytest checks of payloads against `schema.py`. |
@@ -18,7 +19,14 @@ pip install requests "pydantic>=2" pytest
 
 ## Run the quick-start
 
-Against the API. Get a session token through the login flow first (`/sendphoneotp` → `/verifyphoneotp` → `/verifypin`):
+Against the API. `login.py` runs the four login calls (`/sendphoneotp` twice, `/verifyphoneotp`, `/verifypin`), asks for the OTP and a hidden PIN, and saves the session to `~/.nubra_session.json` (outside the repo, permissions 600). No token is printed.
+
+```bash
+python login.py          # add --env prod for PROD
+python quickstart.py
+```
+
+Or set the session yourself:
 
 ```bash
 export NUBRA_SESSION_TOKEN="<session_token from /verifypin>"
@@ -26,7 +34,7 @@ export NUBRA_DEVICE_ID="<the x-device-id you logged in with>"
 python quickstart.py
 ```
 
-`quickstart.py` calls UAT (`https://uatapi.nubra.io`). Change `BASE_URL` for PROD.
+`quickstart.py` uses the environment you logged in to (UAT by default, `https://uatapi.nubra.io`). `NUBRA_BASE_URL` overrides it.
 
 Offline, against the saved snapshot:
 

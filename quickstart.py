@@ -11,9 +11,12 @@ Units (as observed in live UAT responses)
   - ts is epoch nanoseconds
   - iv, volume, prev_oi can be null
 
-Run against the API (needs a session token from the login flow,
-see rest-api-v3/authentication.html):
-  export NUBRA_SESSION_TOKEN="eyJh..."
+Run against the API:
+  python login.py          # phone, OTP and PIN; saves the session privately
+  python quickstart.py
+
+  or set the session yourself:
+  export NUBRA_SESSION_TOKEN="<session_token>"
   export NUBRA_DEVICE_ID="TS123"     # the same device id you logged in with
   python quickstart.py
 
@@ -42,19 +45,33 @@ def inr(paise):
     return paise / 100
 
 
+def credentials():
+    """Token, device id and base URL: from environment variables, else from the
+    session file that login.py saves (~/.nubra_session.json)."""
+    saved = {}
+    path = os.environ.get("NUBRA_SESSION_FILE", os.path.expanduser("~/.nubra_session.json"))
+    if os.path.exists(path):
+        with open(path) as f:
+            saved = json.load(f)
+    token = os.environ.get("NUBRA_SESSION_TOKEN") or saved.get("session_token")
+    device_id = os.environ.get("NUBRA_DEVICE_ID") or saved.get("device_id")
+    base = os.environ.get("NUBRA_BASE_URL") or saved.get("base_url") or BASE_URL
+    if not token or not device_id:
+        sys.exit("No session found. Run `python login.py` first, "
+                 "or set NUBRA_SESSION_TOKEN and NUBRA_DEVICE_ID.")
+    return token, device_id, base
+
+
 def fetch_chain(expiry=None):
     """GET /optionchains/{symbol}. `expiry` is YYYYMMDD; omit it to let the API choose."""
-    token = os.environ.get("NUBRA_SESSION_TOKEN")
-    device_id = os.environ.get("NUBRA_DEVICE_ID")
-    if not token or not device_id:
-        sys.exit("Set NUBRA_SESSION_TOKEN and NUBRA_DEVICE_ID first.")
+    token, device_id, base = credentials()
 
     params = {"exchange": EXCHANGE}  # always pass exchange explicitly
     if expiry:
         params["expiry"] = expiry
 
     resp = requests.get(
-        f"{BASE_URL}/optionchains/{SYMBOL}",
+        f"{base}/optionchains/{SYMBOL}",
         params=params,
         headers={
             "Authorization": f"Bearer {token}",
@@ -62,6 +79,9 @@ def fetch_chain(expiry=None):
         },
         timeout=10,
     )
+    if resp.status_code == 401:
+        sys.exit("HTTP 401: the session token is missing or expired, or x-device-id differs "
+                 "from the one used at login. Run `python login.py` again.")
     resp.raise_for_status()
     return resp.json()
 
